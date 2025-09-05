@@ -1,0 +1,47 @@
+name: Full CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build containers
+        run: docker compose build
+
+      - name: Start containers
+        run: docker compose up -d
+
+      # Optional: wait for MySQL to be ready
+      - name: Wait for MySQL
+        run: |
+          until docker exec mysql mysql -uroot -proot -e "SELECT 1;" &> /dev/null; do
+            echo "Waiting for MySQL..."
+            sleep 5
+          done
+
+      # --- Backend tests (Lumen / PHPUnit) ---
+      - name: Run backend tests
+        run: docker exec lumen-backend vendor/bin/phpunit --testdox
+
+      # --- Cache service tests (Jest) ---
+      - name: Run cache-service tests
+        run: docker exec node-cache npm test -- --watchAll=false
+
+      # --- Frontend tests (Jest) ---
+      - name: Run frontend tests
+        run: docker exec react-frontend npm test -- --watchAll=false
+
+      - name: Stop containers
+        if: always()
+        run: docker compose down
